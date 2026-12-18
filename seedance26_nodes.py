@@ -13,6 +13,7 @@ Python SDK. Endpoints exposed:
 Outputs are 720p, 1080p or 4k, 4-30 seconds. Endpoint IDs can be overridden with
 SEEDANCE26_T2V_ENDPOINT, SEEDANCE26_I2V_ENDPOINT, SEEDANCE26_FLF_ENDPOINT,
 SEEDANCE26_REF_ENDPOINT, SEEDANCE26_EDIT_ENDPOINT and SEEDANCE26_EXTEND_ENDPOINT.
+Use seedance-2.6-<mode> for the standard route or seedance-2.6-spicy-<mode> for Spicy.
 """
 
 import io

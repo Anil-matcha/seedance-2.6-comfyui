@@ -22,6 +22,8 @@ ComfyUI custom nodes for the **Seedance 2.6 API** via [MuAPI](https://muapi.ai/s
 
 Common inputs: `resolution` (`720p`, `1080p`, `4k`), `duration` (4–30 s), `generate_audio` and `seed`. Text-to-video and reference-to-video also take `aspect_ratio` (16:9, 9:16, 1:1, 4:3, 3:4, 21:9). Video Edit keeps the source clip's length (no `duration`); Video Extend's `duration` is the length of the new footage. Reference-to-video accepts up to 10 images, 5 videos and 5 audio clips; refer to them in the prompt as `@Image1`, `@Video1`, `@Audio1`.
 
+The nodes call the Intl route by default. The standard route (`seedance-2.6-<mode>`) and the Spicy route (`seedance-2.6-spicy-<mode>`, relaxed moderation, same six modes and parameters) are available by overriding the endpoint IDs below, for example `SEEDANCE26_T2V_ENDPOINT=seedance-2.6-spicy-text-to-video`.
+
 Endpoint IDs can be overridden with `SEEDANCE26_T2V_ENDPOINT`, `SEEDANCE26_I2V_ENDPOINT`, `SEEDANCE26_FLF_ENDPOINT`, `SEEDANCE26_REF_ENDPOINT`, `SEEDANCE26_EDIT_ENDPOINT` and `SEEDANCE26_EXTEND_ENDPOINT`.
 
 ## Pricing
@@ -30,9 +32,11 @@ Billed per second of output video.
 
 | Resolution | No reference video | With reference / source video |
 | --- | --- | --- |
-| 720p | $0.38/s | $0.23/s |
-| 1080p | $0.95/s | $0.575/s |
-| 4K | $1.52/s | $0.92/s |
+| 720p | ~~$0.38/s~~ **$0.361/s** | ~~$0.23/s~~ **$0.2185/s** |
+| 1080p | ~~$0.95/s~~ **$0.9025/s** | ~~$0.575/s~~ **$0.54625/s** |
+| 4K | ~~$1.52/s~~ **$1.444/s** | ~~$0.92/s~~ **$0.874/s** |
+
+Standard and Intl endpoints carry a standing **5% off** (list price shown struck through). Seedance 2.6 Spicy is priced at list x1.15 with no discount: [muapi.ai/seedance-2.6-spicy](https://muapi.ai/seedance-2.6-spicy).
 
 With reference or source video (reference-to-video with videos, video edit, video extend), the lower rate applies to both the billed reference footage and the output. Each clip counts at least 2 seconds, the total is rounded up and capped at 30 seconds, and billed input is at least two thirds of the output duration. Reference images and audio add no charge. See [muapi.ai/seedance-2.6](https://muapi.ai/seedance-2.6) for details.
 
@@ -57,6 +61,7 @@ Python 3.8+, `requests`, `Pillow`, `numpy`, `opencv-python`. ComfyUI supplies Py
 ## Related projects
 
 - [Seedance 2.6 on MuAPI](https://muapi.ai/seedance-2.6) — landing page, endpoints and pricing
+- [Seedance 2.6 Spicy on MuAPI](https://muapi.ai/seedance-2.6-spicy) — relaxed-moderation tier, same six modes
 - [MuAPI video generation guide](https://muapi.ai/docs/video-generation) — shared async workflow
 - [MuAPI API keys](https://muapi.ai/access-keys) — create a key
 - [Seedance-2.6-API](https://github.com/Anil-matcha/Seedance-2.6-API) — Python guide
