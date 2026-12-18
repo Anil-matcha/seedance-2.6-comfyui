@@ -1,14 +1,18 @@
-"""ComfyUI nodes for the Seedance 2.6 API.
+"""ComfyUI nodes for the Seedance 2.6 API (Intl route).
 
 The nodes call MuAPI directly, so this custom node pack has no dependency on a
 Python SDK. Endpoints exposed:
 
-* seedance-2.6-text-to-video
-* seedance-2.6-image-to-video
-* seedance-2.6-reference-to-video (image, video and audio references)
+* seedance-2.6-intl-text-to-video
+* seedance-2.6-intl-image-to-video
+* seedance-2.6-intl-first-last-frame
+* seedance-2.6-intl-reference-to-video (image, video and audio references)
+* seedance-2.6-intl-video-edit
+* seedance-2.6-intl-video-extend
 
-Endpoint IDs can be overridden with SEEDANCE26_T2V_ENDPOINT, SEEDANCE26_I2V_ENDPOINT
-and SEEDANCE26_REF_ENDPOINT.
+Outputs are 720p, 1080p or 4k, 4-30 seconds. Endpoint IDs can be overridden with
+SEEDANCE26_T2V_ENDPOINT, SEEDANCE26_I2V_ENDPOINT, SEEDANCE26_FLF_ENDPOINT,
+SEEDANCE26_REF_ENDPOINT, SEEDANCE26_EDIT_ENDPOINT and SEEDANCE26_EXTEND_ENDPOINT.
 """
 
 import io
@@ -32,10 +36,8 @@ VIDEO_EXTS = (".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v")
 AUDIO_EXTS = (".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".opus")
 
 _NONE_CHOICE = "(none)"
-_ASPECT_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "9:21"]
-_RESOLUTIONS = ["1080p", "720p", "480p"]
-_QUALITIES = ["basic", "high"]
-_OUTPUT_FORMATS = ["mp4", "mov"]
+_ASPECT_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]
+_RESOLUTIONS = ["720p", "1080p", "4k"]
 
 
 def _input_directory():
@@ -336,56 +338,78 @@ def _resolve_media_ref(api_key, reference, kind):
 
 
 _ENDPOINTS = {
-    "t2v": os.getenv("SEEDANCE26_T2V_ENDPOINT", "seedance-2.6-text-to-video"),
-    "i2v": os.getenv("SEEDANCE26_I2V_ENDPOINT", "seedance-2.6-image-to-video"),
-    "ref": os.getenv("SEEDANCE26_REF_ENDPOINT", "seedance-2.6-reference-to-video"),
+    "t2v": os.getenv("SEEDANCE26_T2V_ENDPOINT", "seedance-2.6-intl-text-to-video"),
+    "i2v": os.getenv("SEEDANCE26_I2V_ENDPOINT", "seedance-2.6-intl-image-to-video"),
+    "flf": os.getenv("SEEDANCE26_FLF_ENDPOINT", "seedance-2.6-intl-first-last-frame"),
+    "ref": os.getenv("SEEDANCE26_REF_ENDPOINT", "seedance-2.6-intl-reference-to-video"),
+    "edit": os.getenv("SEEDANCE26_EDIT_ENDPOINT", "seedance-2.6-intl-video-edit"),
+    "extend": os.getenv("SEEDANCE26_EXTEND_ENDPOINT", "seedance-2.6-intl-video-extend"),
 }
 
 
-def _generation_options(
-    resolution,
-    aspect_ratio,
-    quality,
-    duration,
-    generate_audio,
-    camera_fixed,
-    seed,
-    output_format,
-):
-    """Build shared 2.6 generation options without adding the UI resolution."""
-    payload = {
-        "resolution": resolution,
-        "aspect_ratio": aspect_ratio,
-        "duration": int(duration),
-        "quality": quality,
-        "generate_audio": bool(generate_audio),
-        "camera_fixed": bool(camera_fixed),
-        "output_format": output_format,
-    }
+def _options(resolution, generate_audio, seed, duration=None, aspect_ratio=None):
+    """Shared Seedance 2.6 options (resolution 720p/1080p/4k, duration 4-30)."""
+    payload = {"resolution": resolution, "generate_audio": bool(generate_audio)}
+    if duration is not None:
+        payload["duration"] = int(duration)
+    if aspect_ratio:
+        payload["aspect_ratio"] = aspect_ratio
     if seed is not None and int(seed) >= 0:
         payload["seed"] = int(seed)
     return payload
 
 
-def _fixed_resolution_options():
-    return {
-        "aspect_ratio": (_ASPECT_RATIOS, {"default": "16:9"}),
-        "quality": (_QUALITIES, {"default": "basic"}),
-        "duration": ("INT", {"default": 5, "min": 1, "max": 30, "step": 1}),
-        "generate_audio": ("BOOLEAN", {"default": True}),
-        "camera_fixed": ("BOOLEAN", {"default": False}),
-        "seed": ("INT", {"default": -1, "min": -1, "max": 2147483647}),
-        "output_format": (_OUTPUT_FORMATS, {"default": "mp4"}),
-    }
-
-
-def _generation_inputs():
-    inputs = {"resolution": (_RESOLUTIONS, {"default": "1080p"})}
-    inputs.update(_fixed_resolution_options())
+def _common_inputs(duration=True, aspect_ratio=True):
+    inputs = {"resolution": (_RESOLUTIONS, {"default": "720p"})}
+    if aspect_ratio:
+        inputs["aspect_ratio"] = (_ASPECT_RATIOS, {"default": "16:9"})
+    if duration:
+        inputs["duration"] = ("INT", {"default": 5, "min": 4, "max": 30, "step": 1})
+    inputs["generate_audio"] = ("BOOLEAN", {"default": True})
+    inputs["seed"] = ("INT", {"default": -1, "min": -1, "max": 2147483647})
     return inputs
 
 
+def _prompt_input(default):
+    return {"prompt": ("STRING", {"multiline": True, "default": default})}
+
+
+_API_KEY_OPTIONAL = {"api_key": ("STRING", {"multiline": False, "default": ""})}
+_RETURNS = ("STRING", "IMAGE", "STRING")
+_RETURN_NAMES = ("video_url", "first_frame", "request_id")
+_CATEGORY = "🌱 Seedance 2.6"
+
+
+def _media_inputs(optional, kind, choices, count):
+    for index in range(1, count + 1):
+        optional[f"{kind}_file_{index}"] = (
+            choices,
+            {"default": _NONE_CHOICE, "tooltip": "Select a file in ComfyUI/input, or use the URL/path field."},
+        )
+        optional[f"{kind}_url_{index}"] = (
+            "STRING",
+            {"multiline": False, "default": "", "tooltip": "URL or local path override."},
+        )
+
+
+def _collect_media(key, kwargs, kind, count):
+    urls = []
+    for index in range(1, count + 1):
+        selected = kwargs.get(f"{kind}_file_{index}", _NONE_CHOICE)
+        override = kwargs.get(f"{kind}_url_{index}", "")
+        reference = selected if selected and selected != _NONE_CHOICE else override
+        resolved = _resolve_media_ref(key, reference, kind)
+        if resolved:
+            urls.append(resolved)
+    return urls
+
+
 class _Seedance26GenerationNode:
+    RETURN_TYPES = _RETURNS
+    RETURN_NAMES = _RETURN_NAMES
+    FUNCTION = "run"
+    CATEGORY = _CATEGORY
+
     def _complete(self, api_key, endpoint, payload, label):
         print(f"[{label}] Submitting to {endpoint}...")
         request_id = _submit(api_key, endpoint, payload)
@@ -414,7 +438,7 @@ class Seedance26ApiKey:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("api_key",)
     FUNCTION = "run"
-    CATEGORY = "🌱 Seedance 2.6"
+    CATEGORY = _CATEGORY
 
     def run(self, api_key):
         return (_load_api_key(api_key),)
@@ -423,232 +447,89 @@ class Seedance26ApiKey:
 class Seedance26TextToVideo(_Seedance26GenerationNode):
     @classmethod
     def INPUT_TYPES(cls):
-        required = {
-            "prompt": (
-                "STRING",
-                {
-                    "multiline": True,
-                    "default": "A cinematic aerial shot of a futuristic city at dusk, volumetric lighting",
-                },
-            )
-        }
-        required.update(_generation_inputs())
-        return {
-            "required": required,
-            "optional": {
-                "api_key": ("STRING", {"multiline": False, "default": ""}),
-            },
-        }
+        required = _prompt_input("A cinematic aerial shot of a futuristic city at dusk, volumetric lighting")
+        required.update(_common_inputs())
+        return {"required": required, "optional": dict(_API_KEY_OPTIONAL)}
 
-    RETURN_TYPES = ("STRING", "IMAGE", "STRING")
-    RETURN_NAMES = ("video_url", "first_frame", "request_id")
-    FUNCTION = "run"
-    CATEGORY = "🌱 Seedance 2.6"
-
-    def run(
-        self,
-        prompt,
-        resolution,
-        aspect_ratio,
-        quality,
-        duration,
-        generate_audio,
-        camera_fixed,
-        seed,
-        output_format,
-        api_key="",
-    ):
+    def run(self, prompt, resolution, aspect_ratio, duration, generate_audio, seed, api_key=""):
         payload = {
             "prompt": (prompt or "").strip(),
-            **_generation_options(
-                resolution,
-                aspect_ratio,
-                quality,
-                duration,
-                generate_audio,
-                camera_fixed,
-                seed,
-                output_format,
-            ),
+            **_options(resolution, generate_audio, seed, duration, aspect_ratio),
         }
-        return self._complete(
-            _load_api_key(api_key),
-            _ENDPOINTS["t2v"],
-            payload,
-            "Seedance 2.6 T2V",
-        )
+        return self._complete(_load_api_key(api_key), _ENDPOINTS["t2v"], payload, "Seedance 2.6 T2V")
 
 
 class Seedance26ImageToVideo(_Seedance26GenerationNode):
     @classmethod
     def INPUT_TYPES(cls):
-        required = {
-            "prompt": (
-                "STRING",
-                {
-                    "multiline": True,
-                    "default": "Animate the scene with gentle cinematic camera movement",
-                },
-            )
-        }
-        required.update(_generation_inputs())
-        return {
-            "required": required,
-            "optional": {
-                "api_key": ("STRING", {"multiline": False, "default": ""}),
-                "image": ("IMAGE",),
-            },
-        }
+        required = _prompt_input("Animate the scene with gentle cinematic camera movement")
+        required.update(_common_inputs(aspect_ratio=False))
+        optional = dict(_API_KEY_OPTIONAL)
+        optional["image"] = ("IMAGE",)
+        return {"required": required, "optional": optional}
 
-    RETURN_TYPES = ("STRING", "IMAGE", "STRING")
-    RETURN_NAMES = ("video_url", "first_frame", "request_id")
-    FUNCTION = "run"
-    CATEGORY = "🌱 Seedance 2.6"
-
-    def run(
-        self,
-        prompt,
-        resolution,
-        aspect_ratio,
-        quality,
-        duration,
-        generate_audio,
-        camera_fixed,
-        seed,
-        output_format,
-        api_key="",
-        image=None,
-    ):
+    def run(self, prompt, resolution, duration, generate_audio, seed, api_key="", image=None):
         if image is None:
             raise ValueError("Connect one IMAGE to the Seedance 2.6 Image-to-Video node.")
         key = _load_api_key(api_key)
-        image_url = _upload_image(key, image)
         payload = {
             "prompt": (prompt or "").strip(),
-            "image_url": image_url,
-            **_generation_options(
-                resolution,
-                aspect_ratio,
-                quality,
-                duration,
-                generate_audio,
-                camera_fixed,
-                seed,
-                output_format,
-            ),
+            "image_url": _upload_image(key, image),
+            **_options(resolution, generate_audio, seed, duration),
         }
-        return self._complete(
-            key,
-            _ENDPOINTS["i2v"],
-            payload,
-            "Seedance 2.6 I2V",
-        )
+        return self._complete(key, _ENDPOINTS["i2v"], payload, "Seedance 2.6 I2V")
+
+
+class Seedance26FirstLastFrame(_Seedance26GenerationNode):
+    @classmethod
+    def INPUT_TYPES(cls):
+        required = _prompt_input("A smooth cinematic transition from the first frame to the last frame")
+        required.update(_common_inputs(aspect_ratio=False))
+        optional = dict(_API_KEY_OPTIONAL)
+        optional["first_frame"] = ("IMAGE",)
+        optional["last_frame"] = ("IMAGE",)
+        return {"required": required, "optional": optional}
+
+    def run(self, prompt, resolution, duration, generate_audio, seed, api_key="", first_frame=None, last_frame=None):
+        if first_frame is None or last_frame is None:
+            raise ValueError("Connect both a first_frame and a last_frame IMAGE.")
+        key = _load_api_key(api_key)
+        payload = {
+            "prompt": (prompt or "").strip(),
+            "images_list": [_upload_image(key, first_frame), _upload_image(key, last_frame)],
+            **_options(resolution, generate_audio, seed, duration),
+        }
+        return self._complete(key, _ENDPOINTS["flf"], payload, "Seedance 2.6 First-Last")
 
 
 class Seedance26ReferenceToVideo(_Seedance26GenerationNode):
     @classmethod
     def INPUT_TYPES(cls):
-        video_choices = _list_input_files(VIDEO_EXTS)
-        audio_choices = _list_input_files(AUDIO_EXTS)
-        required = {
-            "prompt": (
-                "STRING",
-                {
-                    "multiline": True,
-                    "default": "A dramatic cinematic scene matching the reference media",
-                },
-            )
-        }
-        required.update(_generation_inputs())
-        optional = {
-            "api_key": ("STRING", {"multiline": False, "default": ""}),
-        }
-        for index in range(1, 21):
+        required = _prompt_input("A dramatic cinematic scene matching the reference media. Use @Image1, @Video1, @Audio1 to refer to references in order.")
+        required.update(_common_inputs())
+        optional = dict(_API_KEY_OPTIONAL)
+        for index in range(1, 11):
             optional[f"image_{index}"] = ("IMAGE",)
-        for index in range(1, 7):
-            optional[f"video_file_{index}"] = (
-                video_choices,
-                {
-                    "default": _NONE_CHOICE,
-                    "tooltip": "Select a file in ComfyUI/input, or use the URL/path field.",
-                },
-            )
-            optional[f"video_url_{index}"] = (
-                "STRING",
-                {"multiline": False, "default": "", "tooltip": "URL or local path override."},
-            )
-        for index in range(1, 7):
-            optional[f"audio_file_{index}"] = (
-                audio_choices,
-                {
-                    "default": _NONE_CHOICE,
-                    "tooltip": "Select a file in ComfyUI/input, or use the URL/path field.",
-                },
-            )
-            optional[f"audio_url_{index}"] = (
-                "STRING",
-                {"multiline": False, "default": "", "tooltip": "URL or local path override."},
-            )
+        _media_inputs(optional, "video", _list_input_files(VIDEO_EXTS), 5)
+        _media_inputs(optional, "audio", _list_input_files(AUDIO_EXTS), 5)
         return {"required": required, "optional": optional}
 
-    RETURN_TYPES = ("STRING", "IMAGE", "STRING")
-    RETURN_NAMES = ("video_url", "first_frame", "request_id")
-    FUNCTION = "run"
-    CATEGORY = "🌱 Seedance 2.6"
-
-    def run(
-        self,
-        prompt,
-        resolution,
-        aspect_ratio,
-        quality,
-        duration,
-        generate_audio,
-        camera_fixed,
-        seed,
-        output_format,
-        api_key="",
-        **kwargs,
-    ):
+    def run(self, prompt, resolution, aspect_ratio, duration, generate_audio, seed, api_key="", **kwargs):
         key = _load_api_key(api_key)
-
         images_list = []
-        for index in range(1, 21):
+        for index in range(1, 11):
             image = kwargs.get(f"image_{index}")
             if image is not None:
                 print(f"[Seedance 2.6 Reference] Uploading image {index}...")
                 images_list.append(_upload_image(key, image))
-
-        videos_list = []
-        for index in range(1, 7):
-            selected = kwargs.get(f"video_file_{index}", _NONE_CHOICE)
-            override = kwargs.get(f"video_url_{index}", "")
-            reference = selected if selected and selected != _NONE_CHOICE else override
-            resolved = _resolve_media_ref(key, reference, "video")
-            if resolved:
-                videos_list.append(resolved)
-
-        audios_list = []
-        for index in range(1, 7):
-            selected = kwargs.get(f"audio_file_{index}", _NONE_CHOICE)
-            override = kwargs.get(f"audio_url_{index}", "")
-            reference = selected if selected and selected != _NONE_CHOICE else override
-            resolved = _resolve_media_ref(key, reference, "audio")
-            if resolved:
-                audios_list.append(resolved)
+        videos_list = _collect_media(key, kwargs, "video", 5)
+        audios_list = _collect_media(key, kwargs, "audio", 5)
+        if not (images_list or videos_list or audios_list):
+            raise ValueError("Provide at least one image, video or audio reference.")
 
         payload = {
             "prompt": (prompt or "").strip(),
-            **_generation_options(
-                resolution,
-                aspect_ratio,
-                quality,
-                duration,
-                generate_audio,
-                camera_fixed,
-                seed,
-                output_format,
-            ),
+            **_options(resolution, generate_audio, seed, duration, aspect_ratio),
         }
         if images_list:
             payload["images_list"] = images_list
@@ -656,31 +537,82 @@ class Seedance26ReferenceToVideo(_Seedance26GenerationNode):
             payload["videos_list"] = videos_list
         if audios_list:
             payload["audios_list"] = audios_list
-
         print(
             "[Seedance 2.6 Reference] Submitting "
-            f"({len(images_list)} image(s), {len(videos_list)} video(s), "
-            f"{len(audios_list)} audio(s))..."
+            f"({len(images_list)} image(s), {len(videos_list)} video(s), {len(audios_list)} audio(s))..."
         )
-        return self._complete(
-            key,
-            _ENDPOINTS["ref"],
-            payload,
-            "Seedance 2.6 Reference",
-        )
+        return self._complete(key, _ENDPOINTS["ref"], payload, "Seedance 2.6 Reference")
 
+
+class Seedance26VideoEdit(_Seedance26GenerationNode):
+    @classmethod
+    def INPUT_TYPES(cls):
+        required = _prompt_input("Change the scene to golden hour with warm light and light fog")
+        required.update(_common_inputs(duration=False, aspect_ratio=False))
+        optional = dict(_API_KEY_OPTIONAL)
+        _media_inputs(optional, "video", _list_input_files(VIDEO_EXTS), 1)
+        for index in range(1, 11):
+            optional[f"image_{index}"] = ("IMAGE",)
+        _media_inputs(optional, "audio", _list_input_files(AUDIO_EXTS), 5)
+        return {"required": required, "optional": optional}
+
+    def run(self, prompt, resolution, generate_audio, seed, api_key="", **kwargs):
+        key = _load_api_key(api_key)
+        videos = _collect_media(key, kwargs, "video", 1)
+        if not videos:
+            raise ValueError("Select or enter the video to edit (video_file_1 or video_url_1).")
+        images_list = [
+            _upload_image(key, kwargs[f"image_{i}"]) for i in range(1, 11) if kwargs.get(f"image_{i}") is not None
+        ]
+        audios_list = _collect_media(key, kwargs, "audio", 5)
+        # The output keeps the source clip's length, so no duration is sent.
+        payload = {"prompt": (prompt or "").strip(), "video_url": videos[0], **_options(resolution, generate_audio, seed)}
+        if images_list:
+            payload["images_list"] = images_list
+        if audios_list:
+            payload["audios_list"] = audios_list
+        return self._complete(key, _ENDPOINTS["edit"], payload, "Seedance 2.6 Edit")
+
+
+class Seedance26VideoExtend(_Seedance26GenerationNode):
+    @classmethod
+    def INPUT_TYPES(cls):
+        required = _prompt_input("Continue the shot forward with the same camera movement and mood")
+        required.update(_common_inputs(aspect_ratio=False))
+        optional = dict(_API_KEY_OPTIONAL)
+        _media_inputs(optional, "video", _list_input_files(VIDEO_EXTS), 1)
+        return {"required": required, "optional": optional}
+
+    def run(self, prompt, resolution, duration, generate_audio, seed, api_key="", **kwargs):
+        key = _load_api_key(api_key)
+        videos = _collect_media(key, kwargs, "video", 1)
+        if not videos:
+            raise ValueError("Select or enter the video to extend (video_file_1 or video_url_1).")
+        # duration is the length of the NEW footage appended after the source clip.
+        payload = {
+            "prompt": (prompt or "").strip(),
+            "video_url": videos[0],
+            **_options(resolution, generate_audio, seed, duration),
+        }
+        return self._complete(key, _ENDPOINTS["extend"], payload, "Seedance 2.6 Extend")
 
 
 NODE_CLASS_MAPPINGS = {
     "Seedance26ApiKey": Seedance26ApiKey,
     "Seedance26TextToVideo": Seedance26TextToVideo,
     "Seedance26ImageToVideo": Seedance26ImageToVideo,
+    "Seedance26FirstLastFrame": Seedance26FirstLastFrame,
     "Seedance26ReferenceToVideo": Seedance26ReferenceToVideo,
+    "Seedance26VideoEdit": Seedance26VideoEdit,
+    "Seedance26VideoExtend": Seedance26VideoExtend,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "Seedance26ApiKey": "🔑 Seedance 2.6 API Key",
     "Seedance26TextToVideo": "🌱 Seedance 2.6 Text-to-Video",
     "Seedance26ImageToVideo": "🌱 Seedance 2.6 Image-to-Video",
+    "Seedance26FirstLastFrame": "🌱 Seedance 2.6 First & Last Frame",
     "Seedance26ReferenceToVideo": "🌱 Seedance 2.6 Reference-to-Video",
+    "Seedance26VideoEdit": "🌱 Seedance 2.6 Video Edit",
+    "Seedance26VideoExtend": "🌱 Seedance 2.6 Video Extend",
 }

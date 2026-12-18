@@ -3,21 +3,38 @@
 [![Powered by MuAPI](https://img.shields.io/badge/Powered%20by-MuAPI-6366f1?style=flat-square)](https://muapi.ai)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Status:** Seedance 2.6 is available on [MuAPI](https://muapi.ai/seedance-2.6). Join the waitlist on that page to get access. Reported highlights: single takes up to 45 seconds and up to 70 reference inputs. Endpoint IDs below follow the `seedance-2.6-*` pattern and can be overridden by environment variable; Seedance 2.5 is live for everyone today.
+> **Status:** Seedance 2.6 is live on [MuAPI](https://muapi.ai/seedance-2.6). Six endpoints cover text-to-video, image-to-video, first and last frame, reference-to-video, video edit and video extend, at 720p, 1080p and 4K with 4–30 second clips and native audio.
 
-ComfyUI custom nodes for the **Seedance 2.6 API** via [MuAPI](https://muapi.ai/seedance-2.6): text-to-video, image-to-video and reference-to-video with no GPU. Get a key at [muapi.ai/access-keys](https://muapi.ai/access-keys).
+ComfyUI custom nodes for the **Seedance 2.6 API** via [MuAPI](https://muapi.ai/seedance-2.6), no GPU required. Get a key at [muapi.ai/access-keys](https://muapi.ai/access-keys).
 
 ## Nodes
 
 | Node | Endpoint |
 | --- | --- |
 | 🔑 Seedance 2.6 API Key | — |
-| 🌱 Seedance 2.6 Text-to-Video | `seedance-2.6-text-to-video` |
-| 🌱 Seedance 2.6 Image-to-Video | `seedance-2.6-image-to-video` |
-| 🌱 Seedance 2.6 Reference-to-Video | `seedance-2.6-reference-to-video` |
+| 🌱 Seedance 2.6 Text-to-Video | `seedance-2.6-intl-text-to-video` |
+| 🌱 Seedance 2.6 Image-to-Video | `seedance-2.6-intl-image-to-video` |
+| 🌱 Seedance 2.6 First & Last Frame | `seedance-2.6-intl-first-last-frame` |
+| 🌱 Seedance 2.6 Reference-to-Video | `seedance-2.6-intl-reference-to-video` |
+| 🌱 Seedance 2.6 Video Edit | `seedance-2.6-intl-video-edit` |
+| 🌱 Seedance 2.6 Video Extend | `seedance-2.6-intl-video-extend` |
 | 🌱 Seedance 2.6 Save Video | — |
 
-Endpoint IDs are set with `SEEDANCE26_T2V_ENDPOINT`, `SEEDANCE26_I2V_ENDPOINT` and `SEEDANCE26_REF_ENDPOINT`. Defaults are the placeholder `seedance-2.6-*` IDs; point them at `seedance-2.5-text-to-video` / `seedance-2.5-image-to-video` to use the live model today.
+Common inputs: `resolution` (`720p`, `1080p`, `4k`), `duration` (4–30 s), `generate_audio` and `seed`. Text-to-video and reference-to-video also take `aspect_ratio` (16:9, 9:16, 1:1, 4:3, 3:4, 21:9). Video Edit keeps the source clip's length (no `duration`); Video Extend's `duration` is the length of the new footage. Reference-to-video accepts up to 10 images, 5 videos and 5 audio clips; refer to them in the prompt as `@Image1`, `@Video1`, `@Audio1`.
+
+Endpoint IDs can be overridden with `SEEDANCE26_T2V_ENDPOINT`, `SEEDANCE26_I2V_ENDPOINT`, `SEEDANCE26_FLF_ENDPOINT`, `SEEDANCE26_REF_ENDPOINT`, `SEEDANCE26_EDIT_ENDPOINT` and `SEEDANCE26_EXTEND_ENDPOINT`.
+
+## Pricing
+
+Billed per second of output video.
+
+| Resolution | No reference video | With reference / source video |
+| --- | --- | --- |
+| 720p | $0.38/s | $0.23/s |
+| 1080p | $0.95/s | $0.575/s |
+| 4K | $1.52/s | $0.92/s |
+
+With reference or source video (reference-to-video with videos, video edit, video extend), the lower rate applies to both the billed reference footage and the output. Each clip counts at least 2 seconds, the total is rounded up and capped at 30 seconds, and billed input is at least two thirds of the output duration. Reference images and audio add no charge. See [muapi.ai/seedance-2.6](https://muapi.ai/seedance-2.6) for details.
 
 ## Installation
 
@@ -39,7 +56,7 @@ Python 3.8+, `requests`, `Pillow`, `numpy`, `opencv-python`. ComfyUI supplies Py
 
 ## Related projects
 
-- [Seedance 2.6 on MuAPI](https://muapi.ai/seedance-2.6) — landing page and launch status
+- [Seedance 2.6 on MuAPI](https://muapi.ai/seedance-2.6) — landing page, endpoints and pricing
 - [MuAPI video generation guide](https://muapi.ai/docs/video-generation) — shared async workflow
 - [MuAPI API keys](https://muapi.ai/access-keys) — create a key
 - [Seedance-2.6-API](https://github.com/Anil-matcha/Seedance-2.6-API) — Python guide
@@ -50,7 +67,7 @@ Python 3.8+, `requests`, `Pillow`, `numpy`, `opencv-python`. ComfyUI supplies Py
 - [awesome-seedance-2.5-api-prompts](https://github.com/Anil-matcha/awesome-seedance-2.5-api-prompts) — Seedance 2.5 prompts
 - [awesome-ai-video-models](https://github.com/Anil-matcha/awesome-ai-video-models) — video model hub
 
-<sub>Keywords: Seedance 2.6 ComfyUI, Seedance 2.6 API, Seedance 2.6 custom nodes, Seedance 2.6 workflow.</sub>
+<sub>Keywords: Seedance 2.6 ComfyUI, Seedance 2.6 API, Seedance 2.6 custom nodes, Seedance 2.6 4K, Seedance 2.6 workflow.</sub>
 
 > ⚠️ Output must comply with MuAPI's and the underlying provider's terms and applicable law.
 
